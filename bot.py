@@ -13,7 +13,7 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
 # Faqat shu chat botdan foydalana oladi
 ALLOWED_CHAT_ID = int(os.environ.get("ALLOWED_CHAT_ID", "8517638937"))
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 # Render bu o'zgaruvchini o'zi beradi
 BASE_URL = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
 
@@ -60,7 +60,9 @@ def ask_gemini(chat_id):
     )
     if r.status_code == 429:
         return None, "Gemini'ning bepul limiti hozircha tugadi. Birozdan keyin urinib ko'ring."
-    r.raise_for_status()
+    if not r.ok:
+        logging.error("Gemini %s: %s", r.status_code, r.text[:500])
+        return None, f"Gemini xatosi {r.status_code} (model: {MODEL}): {r.text[:300]}"
     data = r.json()
     parts = data["candidates"][0]["content"]["parts"]
     text = "".join(p.get("text", "") for p in parts).strip()
@@ -117,10 +119,10 @@ def webhook():
 
     try:
         answer, error = ask_gemini(chat_id)
-    except Exception:
+    except Exception as e:
         logging.exception("Gemini xatosi")
         history[chat_id].pop()
-        send(chat_id, "Xatolik yuz berdi, birozdan keyin qayta urinib ko'ring.")
+        send(chat_id, f"Xatolik yuz berdi: {type(e).__name__}: {str(e)[:200]}")
         return "ok"
 
     if error:
